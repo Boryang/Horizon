@@ -107,3 +107,36 @@ def test_unknown_extractor_name_ignored() -> None:
 
     assert len(items) == 1
     assert items[0].content == "Short summary from feed."
+
+
+def test_rss_quiet_feed_does_not_raise_in_strict_mode() -> None:
+    source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
+    client = _make_feed_client(_FEED)
+    scraper = RSSScraper([source], client, raise_on_error=True)
+    future = datetime(2026, 4, 25, tzinfo=timezone.utc)
+    assert asyncio.run(scraper.fetch(future)) == []
+
+
+def test_rss_non_feed_response_raises_in_strict_mode() -> None:
+    import pytest
+
+    source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
+    client = _make_feed_client("<html><p>Access denied</p></html>")
+    scraper = RSSScraper([source], client, raise_on_error=True)
+    with pytest.raises(ValueError, match="not a readable"):
+        asyncio.run(scraper.fetch(_SINCE))
+
+
+def test_rss_http_failure_raises_in_strict_mode() -> None:
+    import httpx
+    import pytest
+
+    source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
+    client = _make_feed_client("")
+    client.get.return_value.raise_for_status.side_effect = httpx.HTTPStatusError(
+        "Forbidden", request=httpx.Request("GET", str(source.url)),
+        response=httpx.Response(403),
+    )
+    scraper = RSSScraper([source], client, raise_on_error=True)
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(scraper.fetch(_SINCE))
