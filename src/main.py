@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import json
 import shlex
 import sys
 from pathlib import Path
@@ -43,6 +44,7 @@ def main():
 
     parser = argparse.ArgumentParser(description="Horizon - AI-Driven Information Aggregation System")
     parser.add_argument("--hours", type=int, help="Force fetch from last N hours")
+    parser.add_argument("--source-report", type=Path, help="Write source names, status, and counts as JSON")
     add_data_dir_arguments(parser)
     add_log_level_argument(parser)
     args = parser.parse_args()
@@ -102,7 +104,19 @@ def main():
 
         # Create and run orchestrator
         orchestrator = HorizonOrchestrator(config, storage, console=console)
-        asyncio.run(orchestrator.run(force_hours=args.hours))
+        try:
+            asyncio.run(orchestrator.run(force_hours=args.hours))
+        finally:
+            report = orchestrator.last_fetch_report
+            if args.source_report and report is not None:
+                # Do not publish raw error messages, URLs or fetched content.
+                args.source_report.write_text(json.dumps({
+                    "status": report.status,
+                    "sources": [
+                        {"source": o.source_name, "status": o.status, "item_count": len(o.items)}
+                        for o in report.outcomes
+                    ],
+                }), encoding="utf-8")
 
     except KeyboardInterrupt:
         console.print(f"\n[yellow]{icons['warning']} Interrupted by user[/yellow]")

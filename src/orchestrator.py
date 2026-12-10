@@ -467,15 +467,18 @@ class HorizonOrchestrator:
                 hn_scraper = HackerNewsScraper(self.config.sources.hackernews, client)
                 tasks.append(self._fetch_with_progress("Hacker News", hn_scraper, since))
 
-            # RSS feeds
+            # A quiet RSS feed and a failed feed must not share a status.
             if self.config.sources.rss:
                 from .extractors import ExtractorRegistry
-                rss_scraper = RSSScraper(
-                    self.config.sources.rss,
-                    client,
-                    ExtractorRegistry(self.config.extractors),
-                )
-                tasks.append(self._fetch_with_progress("RSS Feeds", rss_scraper, since))
+                rss_extractors = ExtractorRegistry(self.config.extractors)
+                for source in self.config.sources.rss:
+                    if source.enabled:
+                        rss_scraper = RSSScraper(
+                            [source], client, rss_extractors, raise_on_error=True
+                        )
+                        tasks.append(self._fetch_with_progress(
+                            f"RSS: {source.name}", rss_scraper, since
+                        ))
 
             # Reddit
             if self.config.sources.reddit.enabled:
