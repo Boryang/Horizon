@@ -26,6 +26,8 @@ class RSSScraper(BaseScraper):
         sources: List[RSSSourceConfig],
         http_client: httpx.AsyncClient,
         extractors: Optional[ExtractorRegistry] = None,
+        *,
+        raise_on_error: bool = False,
     ):
         """Initialize RSS scraper.
 
@@ -36,6 +38,7 @@ class RSSScraper(BaseScraper):
         """
         super().__init__({"sources": sources}, http_client)
         self._extractors = extractors
+        self._raise_on_error = raise_on_error
 
     async def fetch(self, since: datetime) -> List[ContentItem]:
         """Fetch RSS feed items.
@@ -86,6 +89,8 @@ class RSSScraper(BaseScraper):
 
             # Parse feed
             feed = feedparser.parse(response.text)
+            if not feed.get("version") or (feed.get("bozo") and not feed.entries):
+                raise ValueError("Response is not a readable RSS or Atom feed")
 
             for entry in feed.entries:
                 # Parse published date
@@ -130,8 +135,12 @@ class RSSScraper(BaseScraper):
                 items.append(item)
 
         except httpx.HTTPError as e:
+            if self._raise_on_error:
+                raise
             logger.warning("Error fetching RSS feed %s: %s", source.name, e)
         except Exception as e:
+            if self._raise_on_error:
+                raise
             logger.warning("Error parsing RSS feed %s: %s", source.name, e)
 
         return items
